@@ -1,0 +1,122 @@
+[
+  {
+    "appointment_id": "A001",
+    "patient_id": "P001",
+    "doctor_name": "Dr. Ananya Rao",
+    "category": "Cardiology",
+    "date": "14-11-2026",
+    "time": "09:30",
+    "status": "Completed",
+    "diagnosis_notes": "Mild hypertension; advised daily walk and low-sodium diet"
+  },
+  {
+    "appointment_id": "A002",
+    "patient_id": "P002",
+    "doctor_name": "Dr. Ananya Rao",
+    "category": "Cardiology",
+    "date": "18-11-2026",
+    "time": "10:30",
+    "status": "Completed",
+    "diagnosis_notes": "Routine ECG normal; continue BP medication"
+  },
+  {
+    "appointment_id": "A003",
+    "patient_id": "P003",
+    "doctor_name": "Dr. Rajesh Nair",
+    "category": "Orthopedics",
+    "date": "22-11-2026",
+    "time": "11:00",
+    "status": "Completed",
+    "diagnosis_notes": "Ankle sprain; advised rest and physiotherapy"
+  },
+  {
+    "appointment_id": "A004",
+    "patient_id": "P004",
+    "doctor_name": "Dr. Priya Menon",
+    "category": "General Consultation",
+    "date": "28-11-2026",
+    "time": "10:00",
+    "status": "Completed",
+    "diagnosis_notes": "Seasonal viral fever; prescribed paracetamol and hydration"
+  },
+  {
+    "appointment_id": "A005",
+    "patient_id": "P005",
+    "doctor_name": "Dr. Kavitha Iyer",
+    "category": "Pediatrics",
+    "date": "05-12-2026",
+    "time": "09:00",
+    "status": "Completed",
+    "diagnosis_notes": "Annual vaccination and growth checkup completed"
+  },
+  {
+    "appointment_id": "A006",
+    "patient_id": "P006",
+    "doctor_name": "Dr. Vikram Shetty",
+    "category": "Dermatology",
+    "date": "10-12-2026",
+    "time": "14:30",
+    "status": "Completed",
+    "diagnosis_notes": "Contact dermatitis; prescribed topical soothing cream"
+  },
+  {
+    "appointment_id": "A007",
+    "patient_id": "P002",
+    "doctor_name": "Dr. Ananya Rao",
+    "category": "Cardiology",
+    "date": "15-12-2026",
+    "time": "11:00",
+    "status": "Completed",
+    "diagnosis_notes": "Follow-up lipid profile reviewed; stable condition"
+  },
+  {
+    "appointment_id": "A008",
+    "patient_id": "P007",
+    "doctor_name": "Dr. Rajesh Nair",
+    "category": "Orthopedics",
+    "date": "18-12-2026",
+    "time": "15:00",
+    "status": "Cancelled",
+    "diagnosis_notes": "Patient rescheduled due to travel"
+  },
+  {
+    "appointment_id": "A009",
+    "patient_id": "P001",
+    "doctor_name": "Dr. Priya Menon",
+    "category": "General Consultation",
+    "date": "23-12-2026",
+    "time": "09:30",
+    "status": "Scheduled",
+    "diagnosis_notes": "Follow-up general health checkup"
+  },
+  {
+    "appointment_id": "A010",
+    "patient_id": "P004",
+    "doctor_name": "Dr. Ananya Rao",
+    "category": "Cardiology",
+    "date": "23-12-2026",
+    "time": "10:30",
+    "status": "Scheduled",
+    "diagnosis_notes": "Quarterly cardiac evaluation"
+  },
+  {
+    "appointment_id": "A011",
+    "patient_id": "P006",
+    "doctor_name": "Dr. Priya Menon",
+    "category": "Diagnostics",
+    "date": "23-12-2026",
+    "time": "11:30",
+    "status": "Scheduled",
+    "diagnosis_notes": "Thyroid and CBC diagnostic review"
+  },
+  {
+    "appointment_id": "A012",
+    "patient_id": "P007",
+    "doctor_name": "Dr. Rajesh Nair",
+    "category": "Orthopedics",
+    "date": "24-12-2026",
+    "time": "10:00",
+    "status": "Scheduled",
+    "diagnosis_notes": "Knee joint pain assessment"
+  }
+]

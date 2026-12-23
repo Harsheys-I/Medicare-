@@ -1,0 +1,8 @@
+patient_id,name,age,gender,contact,address
+P001,Aarav Sharma,34,Male,9845123401,"Indiranagar, Bengaluru"
+P002,Meera Krishnan,64,Female,9845123402,"Jayanagar 4th Block, Bengaluru"
+P003,Rohan Deshmukh,28,Male,9845123403,"Koramangala, Bengaluru"
+P004,Lakshmi Narayanan,67,Female,9845123404,"Malleshwaram, Bengaluru"
+P005,Siddharth Hegde,9,Male,9845123405,"HSR Layout, Bengaluru"
+P006,Divya Subramanian,42,Female,9845123406,"Whitefield, Bengaluru"
+P007,Karthik Gowda,51,Male,9845123407,"Banashankari, Bengaluru"
