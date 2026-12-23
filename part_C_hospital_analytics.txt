@@ -1,0 +1,210 @@
+================================================================================
+PART C: HOSPITAL ANALYTICS (AND BILLING ENGINE) — LINE-BY-LINE CODE EXPLANATION
+File Reference: medicare_plus.py
+================================================================================
+
+This guide explains the Billing model/logic plus every analytics function and
+menu handler that implements Domain C (Hospital Analytics):
+  C.1 Display the top 3 doctors based on appointments
+  C.2 Calculate total hospital revenue (with Paid vs. Pending breakdown)
+  C.3 Identify the most common appointment category
+  C.4 Calculate average patient billing (guarding against division by zero)
+  C.5 Display daily and monthly appointment statistics
+  C.6 Generate doctor-wise performance summaries
+
+
+--------------------------------------------------------------------------------
+SUPPORTING ENTITY CLASS & BILLING LOGIC: Bill (Lines 112-157 & 626-717)
+--------------------------------------------------------------------------------
+Line 112: class Bill:
+  Unit-4 OOP class representing one itemized hospital bill.
+
+Line 115-138: def __init__(...)
+  Stores bill_id, patient_id, appointment_id, date, consultation_fee,
+  treatment_charges, medicine_charges (each rounded float to 2 decimals), and
+  payment_status ("Paid" or "Pending"). If `total_amount` is not passed, calls
+  `self.calculate_total()` automatically.
+
+Line 140-144: def calculate_total(self):
+  Returns `round(self.consultation_fee + self.treatment_charges + self.medicine_charges, 2)`.
+
+Line 146-157: def to_dict(self):
+  Formats numeric fees to 2 decimal places (`f"{self.total_amount:.2f}"`) and
+  returns a dictionary matching BILLING_FIELDS for CSV export.
+
+Line 626-674: def create_bill(...)
+  Validates unique bill_id ("B..."), checks patient exists in `patients`, checks
+  optional linked `appointment_id` exists and belongs to the same patient,
+  validates date and non-negative fees (`validate_non_negative`), validates
+  payment status, creates a `Bill` object, and stores it in `bills[bid]`.
+
+Line 677-717: def update_bill(...)
+  Updates fees and/or payment status of an existing bill and recalculates
+  `bill.total_amount = bill.calculate_total()`.
+
+
+================================================================================
+C.1 DISPLAY THE TOP 3 DOCTORS BASED ON APPOINTMENTS
+================================================================================
+Core Function: get_doctor_appointment_counts() & get_top_3_doctors() — Lines 724-744
+
+Line 724: def get_doctor_appointment_counts(appointments):
+  Builds a frequency dictionary of doctor -> appointment count.
+
+Line 726-728: counts = {}; for appt in appointments.values(): counts[appt.doctor_name] = counts.get(appt.doctor_name, 0) + 1
+  For every appointment, increments that doctor's counter (starting from 0 if
+  seen for the first time).
+
+Line 729: return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+  Sorts `(doctor_name, count)` tuples in descending order of count (`-item[1]`)
+  and alphabetically by doctor name (`item[0]`) on ties.
+
+Line 742-744: def get_top_3_doctors(appointments): return get_doctor_appointment_counts(appointments)[:3]
+  Uses Python list slicing `[:3]` to return at most the top 3 doctors.
+
+CLI Handler: analytics_menu() choice == "1" — Lines 1341-1348
+  Calls `get_top_3_doctors(appointments)` and loops with `enumerate(..., start=1)`
+  to print ranks 1, 2, 3.
+
+
+================================================================================
+C.2 CALCULATE TOTAL HOSPITAL REVENUE
+================================================================================
+Core Function: get_revenue_summary() — Lines 747-765
+
+Line 747: def get_revenue_summary(bills):
+  Computes total revenue along with Paid vs. Pending amounts and bill counts.
+
+Line 749: total = round(sum(map(lambda b: b.total_amount, bills.values())), 2)
+  Unit 3 `map()` + `lambda`: extracts `total_amount` from every Bill object,
+  sums them, and rounds to 2 decimal places.
+
+Line 750-752: paid = round(sum(b.total_amount for b in bills.values() if b.payment_status == "Paid"), 2)
+  Generator expression summing only bills whose payment_status is "Paid".
+
+Line 753-755: pending = round(sum(b.total_amount for b in bills.values() if b.payment_status == "Pending"), 2)
+  Generator expression summing only bills whose payment_status is "Pending".
+
+Line 756-757: paid_count = ...; pending_count = ...
+  Counts how many bills are Paid vs. Pending.
+
+Line 758-765: return { "total_revenue": total, "paid_revenue": paid, "pending_revenue": pending, ... }
+  Returns all revenue metrics in a structured dictionary.
+
+CLI Handler: analytics_menu() choice == "2" — Lines 1350-1355
+  Displays Total, Paid, and Pending revenue formatted with `,.2f` commas.
+
+
+================================================================================
+C.3 IDENTIFY THE MOST COMMON APPOINTMENT CATEGORY
+================================================================================
+Core Function: get_most_common_category() — Lines 768-777
+
+Line 768: def get_most_common_category(appointments):
+  Finds which medical category (e.g., Cardiology) appears most often.
+
+Line 770-771: if not appointments: return [], 0
+  Guards against empty dataset (avoids `max()` error on empty dict).
+
+Line 772-774: counts = {}; for appt in appointments.values(): counts[appt.category] = counts.get(appt.category, 0) + 1
+  Tallies appointment frequency per category.
+
+Line 775: max_count = max(counts.values())
+  Finds the highest frequency count across all categories.
+
+Line 776: top_categories = sorted([cat for cat, cnt in counts.items() if cnt == max_count])
+  List comprehension collecting all categories tied for `max_count`, sorted.
+
+Line 777: return top_categories, max_count
+  Returns the winning category list and its count.
+
+CLI Handler: analytics_menu() choice == "3" — Lines 1357-1365
+  Prints the most common category (or tie list) and appointment count.
+
+
+================================================================================
+C.4 CALCULATE AVERAGE PATIENT BILLING
+================================================================================
+Core Function: get_average_billing() — Lines 780-803
+
+Line 780: def get_average_billing(patients, bills):
+  Computes three useful averages while preventing ZeroDivisionError.
+
+Line 782: total_revenue = sum(b.total_amount for b in bills.values())
+  Sums all bill totals.
+
+Line 783: billed_patient_ids = {b.patient_id for b in bills.values()}
+  Unit 3 set comprehension: extracts the UNIQUE patient IDs who have at least
+  one bill (so a patient with 2 bills is counted once as a patient).
+
+Line 785: avg_per_bill = round(total_revenue / len(bills), 2) if bills else 0.0
+  Conditional expression guarding against division by zero when `bills` is empty.
+
+Line 786-790: avg_per_billed_patient = round(total_revenue / len(billed_patient_ids), 2) if billed_patient_ids else 0.0
+  Average billing amount per unique billed patient (with zero-division guard).
+
+Line 791-793: avg_per_registered_patient = round(total_revenue / len(patients), 2) if patients else 0.0
+  Average billing across all registered patients (with zero-division guard).
+
+Line 795-803: return { ... }
+  Returns all counts and averages in a dictionary.
+
+CLI Handler: analytics_menu() choice == "4" — Lines 1367-1379
+  Prints Total Revenue, Average per Bill, Average per Billed Patient, and
+  Average per Registered Patient.
+
+
+================================================================================
+C.5 DISPLAY DAILY AND MONTHLY APPOINTMENT STATISTICS
+================================================================================
+Core Function: get_daily_and_monthly_stats() — Lines 806-820
+
+Line 806: def get_daily_and_monthly_stats(appointments):
+  Groups appointment counts by exact date (DD-MM-YYYY) and by month (MM-YYYY).
+
+Line 808-809: daily_counts = {}; monthly_counts = {}
+  Initializes two empty frequency dictionaries.
+
+Line 810-813: for appt in appointments.values(): ... month_key = appt.date[3:]
+  Increments `daily_counts[appt.date]`. Slices `appt.date[3:]` to extract
+  "MM-YYYY" from "DD-MM-YYYY" (e.g., "23-12-2026"[3:] -> "12-2026") and
+  increments `monthly_counts[month_key]`.
+
+Line 815: sorted_daily = sorted(daily_counts.items(), key=lambda item: parse_date_key(item[0]))
+  Sorts daily counts chronologically using `datetime.strptime(date, "%d-%m-%Y")`.
+
+Line 816-819: sorted_monthly = sorted(monthly_counts.items(), key=lambda item: datetime.strptime(item[0], "%m-%Y"))
+  Sorts monthly counts chronologically using `datetime.strptime(month, "%m-%Y")`.
+
+Line 820: return sorted_daily, sorted_monthly
+  Returns both chronologically ordered lists of `(key, count)` tuples.
+
+CLI Handler: analytics_menu() choice == "5" — Lines 1381-1396
+  Prints the Daily Appointment Statistics list followed by the Monthly list.
+
+
+================================================================================
+C.6 GENERATE DOCTOR-WISE PERFORMANCE SUMMARIES
+================================================================================
+Core Function: get_doctor_performance() — Lines 823-856
+
+Line 823: def get_doctor_performance(appointments, bills):
+  Combines appointment status counts AND linked billing revenue per doctor.
+
+Line 825-836: summary = {}; for appt in appointments.values(): ...
+  For each doctor seen in appointments, initializes a nested dictionary with
+  keys: "doctor", "total", "scheduled", "completed", "cancelled", "revenue".
+
+Line 837-843: summary[doc]["total"] += 1; if/elif on appt.status ...
+  Increments total appointments and the matching status counter.
+
+Line 845-851: for bill in bills.values(): if bill.appointment_id and bill.appointment_id in appointments: ...
+  Joins each bill to its linked appointment to find which doctor performed the
+  visit, then adds `bill.total_amount` to that doctor's `"revenue"` total.
+
+Line 853-856: return sorted(summary.values(), key=lambda row: (-row["total"], -row["revenue"], row["doctor"]))
+  Returns a list of doctor summary dicts sorted by total appointments descending,
+  then revenue descending, then doctor name alphabetically.
+
+CLI Handler: analytics_menu() choice == "6" — Lines 1398-1414
+  Prints an aligned table showing Doctor, Total, Sched, Comp, Canc, and Revenue.

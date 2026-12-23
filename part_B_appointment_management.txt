@@ -1,0 +1,211 @@
+================================================================================
+PART B: APPOINTMENT MANAGEMENT — LINE-BY-LINE CODE EXPLANATION
+File Reference: medicare_plus.py
+================================================================================
+
+This guide explains every function, class, validator, and menu handler that
+implements Domain B (Appointment Management):
+  B.1 Add appointments (Appointment ID, Patient ID, Doctor, Category, Date, Time)
+  B.2 Verify patient registration
+  B.3 Prevent duplicate appointments for the same doctor and time slot
+  B.4 Update or cancel appointments
+  B.5 Display daily appointments
+  B.6 Identify doctors with the highest number of appointments
+
+
+--------------------------------------------------------------------------------
+SUPPORTING ENTITY CLASS: Appointment (Lines 76-109)
+--------------------------------------------------------------------------------
+Line 76: class Appointment:
+  Simple Unit-4 OOP class representing one scheduled/completed/cancelled visit.
+
+Line 79-89: def __init__(self, appointment_id, patient_id, doctor_name, category, date, time, status="Scheduled", diagnosis_notes=""):
+  Initializes an appointment. status defaults to "Scheduled" and diagnosis_notes
+  defaults to "" (empty string).
+
+Line 90-97: self.appointment_id = ... through self.diagnosis_notes = ...
+  Strips whitespace, uppercases IDs (A001, P001), and title-cases status.
+
+Line 99-109: def to_dict(self): return { ... }
+  Converts the Appointment object into a plain dictionary so json.dump() can
+  serialize it into appointments.json.
+
+
+--------------------------------------------------------------------------------
+DATE, TIME & STATUS VALIDATORS (Lines 221-281)
+--------------------------------------------------------------------------------
+Line 221-230: def validate_date(date_str):
+  Strips whitespace and calls `datetime.strptime(cleaned, "%d-%m-%Y")`.
+  Why strptime instead of regex? Because strptime checks the REAL calendar —
+  it automatically rejects impossible dates like "31-02-2026" or "32-01-2026".
+  Returns the normalized "DD-MM-YYYY" string via `parsed.strftime("%d-%m-%Y")`.
+
+Line 233-242: def validate_time(time_str):
+  Calls `datetime.strptime(cleaned, "%H:%M")` to enforce valid 24-hour clock
+  times (00:00 to 23:59), rejecting invalid times like "25:60" or "24:00".
+  Returns normalized "HH:MM" string.
+
+Line 256-263: def validate_appointment_status(status_value):
+  Title-cases input and checks it is in VALID_APPT_STATUSES
+  ("Scheduled", "Completed", "Cancelled").
+
+Line 274-281: def parse_date_key(date_str) & def parse_datetime_key(date_str, time_str):
+  Helper functions returning real datetime objects so sorting happens in true
+  chronological order (not alphabetical string order where "05-12" < "14-11").
+
+
+================================================================================
+B.1 ADD APPOINTMENTS & B.2 VERIFY PATIENT REGISTRATION
+================================================================================
+Core Function: add_appointment() — Lines 523-571
+
+Line 523-534: def add_appointment(patients, appointments, appointment_id, patient_id, doctor_name, category, date_str, time_str, status="Scheduled", diagnosis_notes=""):
+  Receives both `patients` and `appointments` dictionaries plus booking details.
+
+Line 536-538: aid = validate_id(appointment_id, "A"); if aid in appointments: raise ValueError(...)
+  Validates Appointment ID format (e.g., A013) and prevents duplicate IDs.
+
+Line 540-544: pid = patient_id.strip().upper(); if pid not in patients: raise ValueError(...)
+  [REQUIREMENT B.2 — Verify Patient Registration]
+  Checks if `pid` exists in the `patients` dictionary (loaded from patients.csv).
+  If the patient is NOT registered, immediately raises ValueError and refuses
+  to book the appointment.
+
+Line 546-550: doc = validate_non_empty(...); cat = validate_non_empty(...); valid_date = validate_date(...); valid_time = validate_time(...); valid_status = validate_appointment_status(...)
+  Validates doctor name, category, real calendar date, 24-hour time, and status.
+
+Line 552-558: if valid_status != "Cancelled": conflict = has_doctor_slot_conflict(...)
+  [REQUIREMENT B.3 — Prevent Duplicate Slot]
+  Checks if the same doctor already has a non-cancelled appointment at the same
+  date and time. If a conflict is found, raises ValueError showing the existing
+  conflicting appointment ID.
+
+Line 560-569: appt = Appointment(...)
+  Creates the validated Appointment object.
+
+Line 570-571: appointments[aid] = appt; return appt
+  Saves into the in-memory dictionary and returns it.
+
+CLI Handler: appointment_menu() choice == "1" — Lines 1142-1174
+  Auto-suggests next ID (`generate_next_id("A", appointments.keys())`), prints
+  common categories, prompts for inputs, calls `add_appointment(...)`, and
+  auto-saves to `appointments.json` via `save_appointments(appointments)`.
+
+
+================================================================================
+B.3 PREVENT DUPLICATE APPOINTMENTS (SAME DOCTOR & TIME SLOT)
+================================================================================
+Core Function: has_doctor_slot_conflict() — Lines 504-520
+
+Line 504-506: def has_doctor_slot_conflict(appointments, doctor_name, date_str, time_str, exclude_appt_id=None):
+  Checks for a booking clash. `exclude_appt_id` is used during rescheduling so
+  an appointment does not conflict with itself!
+
+Line 508: doc_lower = doctor_name.strip().lower()
+  Lowercases doctor name so "dr. ananya rao" and "Dr. Ananya Rao" are treated
+  as the same doctor.
+
+Line 509: for appt in appointments.values():
+  Scans all existing appointments.
+
+Line 510-511: if exclude_appt_id and appt.appointment_id == exclude_appt_id: continue
+  Skips the appointment currently being edited/rescheduled.
+
+Line 512-513: if appt.status == "Cancelled": continue
+  Ignores cancelled appointments so a freed slot can be rebooked cleanly.
+
+Line 514-519: if appt.doctor_name.lower() == doc_lower and appt.date == date_str and appt.time == time_str: return appt
+  If doctor, date, and time all match an active appointment, returns the
+  conflicting Appointment object.
+
+Line 520: return None
+  Returns None when the slot is free.
+
+
+================================================================================
+B.4 UPDATE OR CANCEL APPOINTMENTS
+================================================================================
+Core Function: update_appointment() — Lines 574-613
+
+Line 574-583: def update_appointment(appointments, appointment_id, doctor_name=None, category=None, date_str=None, time_str=None, status=None, diagnosis_notes=None):
+  Allows rescheduling date/time, changing doctor/category, marking Completed
+  (with diagnosis notes), or cancelling. Any None parameter keeps the old value.
+
+Line 585-588: aid = appointment_id.strip().upper(); if aid not in appointments: raise ValueError(...); appt = appointments[aid]
+  Verifies the appointment ID exists and fetches it.
+
+Line 590-595: new_doc = ... through new_notes = ...
+  Validates all updated fields before modifying the object.
+
+Line 597-605: if new_status != "Cancelled": conflict = has_doctor_slot_conflict(..., exclude_appt_id=aid)
+  Re-enforces the duplicate-slot guardrail on reschedules and doctor changes!
+  Passes `exclude_appt_id=aid` so keeping the same time while adding diagnosis
+  notes does not falsely trigger a self-conflict.
+
+Line 607-613: appt.doctor_name = new_doc ... return appt
+  Updates the object in place and returns it.
+
+CLI Handler: appointment_menu() choice == "4" — Lines 1191-1226
+  Shows current appointment details, lets user press Enter to keep unchanged
+  fields, calls `update_appointment(...)`, and auto-saves `appointments.json`.
+
+
+================================================================================
+B.5 DISPLAY DAILY APPOINTMENTS
+================================================================================
+Core Function: get_daily_appointments() — Lines 616-621
+
+Line 616: def get_daily_appointments(appointments, date_str):
+  Finds all appointments scheduled on a specific date, sorted by time.
+
+Line 618: valid_date = validate_date(date_str)
+  Validates the user-entered date in DD-MM-YYYY format.
+
+Line 619: daily = [a for a in appointments.values() if a.date == valid_date]
+  List comprehension filtering appointments matching `valid_date`.
+
+Line 620: daily.sort(key=lambda a: datetime.strptime(a.time, "%H:%M"))
+  Sorts the day's appointments chronologically from earliest to latest time.
+
+Line 621: return daily
+  Returns the sorted list.
+
+Table Helper: display_appointments_table() — Lines 961-980
+  Prints an aligned 108-character plain-text table showing ID, PID, Patient
+  Name (looked up from `patients[a.patient_id].name`), Doctor, Category, Date,
+  Time, and Status.
+
+CLI Handler: appointment_menu() choice == "3" — Lines 1183-1189
+  Prompts for `DD-MM-YYYY`, calls `get_daily_appointments(...)`, and displays
+  the sorted schedule using `display_appointments_table(daily, patients)`.
+  (Choice "2" at Lines 1176-1181 also displays ALL appointments chronologically.)
+
+
+================================================================================
+B.6 IDENTIFY DOCTORS WITH THE HIGHEST NUMBER OF APPOINTMENTS
+================================================================================
+Core Functions: get_doctor_appointment_counts() & get_top_doctors() — Lines 724-739
+
+Line 724-729: def get_doctor_appointment_counts(appointments):
+  Counts appointments per doctor using a dictionary frequency pattern:
+  `counts[appt.doctor_name] = counts.get(appt.doctor_name, 0) + 1`.
+  Returns `sorted(counts.items(), key=lambda item: (-item[1], item[0]))`, which
+  sorts by highest count first (`-item[1]`), breaking ties alphabetically.
+
+Line 732: def get_top_doctors(appointments):
+  Calls `get_doctor_appointment_counts(appointments)`.
+
+Line 735-736: if not ranked: return [], 0
+  Handles empty dataset safely.
+
+Line 737: max_count = ranked[0][1]
+  Since `ranked` is sorted descending, index 0 has the maximum appointment count.
+
+Line 738: top_docs = [doc for doc, cnt in ranked if cnt == max_count]
+  List comprehension collecting ALL doctors tied for `max_count`.
+
+Line 739: return top_docs, max_count
+  Returns both the list of top doctor name(s) and their appointment count.
+
+CLI Handler: appointment_menu() choice == "5" — Lines 1228-1236
+  Calls `get_top_doctors(appointments)` and prints the top doctor(s) and count.

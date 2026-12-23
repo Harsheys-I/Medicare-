@@ -1,0 +1,265 @@
+================================================================================
+PART A: PATIENT MANAGEMENT — LINE-BY-LINE CODE EXPLANATION
+File Reference: medicare_plus.py
+================================================================================
+
+This guide explains every function, class, validator, and menu handler that
+implements Domain A (Patient Management):
+  A.1 Register patients (Patient ID, Name, Age, Gender, Contact, Address)
+  A.2 Display all registered patients
+  A.3 Search patients using ID or name
+  A.4 Update patient information
+  A.5 Delete patient records
+  A.6 Display patient medical history
+
+
+--------------------------------------------------------------------------------
+SUPPORTING ENTITY CLASS: Patient (Lines 54-73)
+--------------------------------------------------------------------------------
+Line 54: class Patient:
+  Defines a simple blueprint (Unit 4 OOP class) to hold one patient's data.
+
+Line 57: def __init__(self, patient_id, name, age, gender, contact, address):
+  Constructor method called automatically when creating a Patient object.
+
+Line 58: self.patient_id = patient_id.strip().upper()
+  Removes extra spaces and converts ID to uppercase (e.g., " p001 " -> "P001").
+
+Line 59: self.name = name.strip()
+  Stores the patient's full name without leading or trailing spaces.
+
+Line 60: self.age = int(age)
+  Explicitly casts age to an integer so numeric comparisons work cleanly.
+
+Line 61: self.gender = gender.strip().title()
+  Normalizes gender casing (e.g., "female" -> "Female").
+
+Line 62: self.contact = str(contact).strip()
+  Stores the 10-digit phone number as a cleaned string.
+
+Line 63: self.address = address.strip()
+  Stores the cleaned address string.
+
+Line 65-73: def to_dict(self): return { ... }
+  Converts the Patient object into a standard Python dictionary whose keys match
+  PATIENT_FIELDS so csv.DictWriter can write it straight to patients.csv.
+
+
+--------------------------------------------------------------------------------
+SUPPORTING VALIDATORS & ID GENERATOR (Lines 164-218)
+--------------------------------------------------------------------------------
+Line 164: def validate_id(record_id, prefix):
+  Checks that an ID follows the pattern <prefix><3+ digits> (like P001).
+Line 166: cleaned = record_id.strip().upper()
+  Cleans whitespace and uppercases the ID.
+Line 167: pattern = rf"^{prefix}\d{{3,}}$"
+  Builds a regex pattern requiring the prefix followed by at least 3 digits.
+Line 168-171: if not re.fullmatch(pattern, cleaned): raise ValueError(...)
+  Uses Unit 3 regex (re.fullmatch) to reject invalid IDs like "X12" or "P1".
+Line 172: return cleaned
+  Returns the validated ID.
+
+Line 175: def generate_next_id(prefix, existing_ids):
+  Suggests the next available ID (e.g., P008 when P001..P007 exist).
+Line 177-181: numbers = []; for rec_id in existing_ids: ...
+  Loops through existing IDs, extracts numeric parts using regex group(1), and
+  converts each to int.
+Line 182: next_num = max(numbers) + 1 if numbers else 1
+  Finds the largest existing number and adds 1 (or starts at 1 if empty).
+Line 183: return f"{prefix}{next_num:03d}"
+  Zero-pads the number to 3 digits (e.g., 8 -> "P008").
+
+Line 186-191: def validate_non_empty(value, field_name):
+  Strips whitespace; if empty, raises ValueError so blank names/addresses fail.
+
+Line 194-202: def validate_age(age_value):
+  Tries int(age_value); catches ValueError/TypeError if non-numeric.
+  Checks `if age < 1 or age > 120:` and raises ValueError for invalid ages.
+
+Line 205-210: def validate_gender(gender_value):
+  Title-cases the input and verifies it is in VALID_GENDERS ("Male","Female","Other").
+
+Line 213-218: def validate_contact(contact_value):
+  Converts to string, strips spaces, and uses `re.fullmatch(r"\d{10}", cleaned)`
+  to guarantee exactly 10 numeric digits.
+
+
+================================================================================
+A.1 REGISTER PATIENTS
+================================================================================
+Core Function: register_patient() — Lines 397-411
+
+Line 397: def register_patient(patients, patient_id, name, age, gender, contact, address):
+  Takes the patients dictionary and raw patient details.
+
+Line 399: pid = validate_id(patient_id, "P")
+  Validates format (e.g., P008). Raises ValueError if invalid.
+
+Line 400-401: if pid in patients: raise ValueError(...)
+  Guardrail: blocks duplicate Patient IDs (O(1) dictionary key lookup).
+
+Line 402-409: patient = Patient(...)
+  Calls validate_non_empty, validate_age, validate_gender, and validate_contact
+  on every field, then constructs a new Patient object.
+
+Line 410: patients[pid] = patient
+  Inserts the new Patient object into the in-memory dictionary keyed by pid.
+
+Line 411: return patient
+  Returns the newly created Patient object to the caller.
+
+CLI Handler: patient_menu() choice == "1" — Lines 1030-1044
+Line 1031: default_id = generate_next_id("P", patients.keys())
+  Auto-suggests the next ID (e.g., P008).
+Line 1032-1042: try: ... except ValueError as err:
+  Prompts for each field, calls register_patient(...), then immediately calls
+  save_patients(patients) to persist to patients.csv, and prints confirmation.
+  If any validator raises ValueError, catches it cleanly without crashing.
+
+
+================================================================================
+A.2 DISPLAY ALL REGISTERED PATIENTS
+================================================================================
+Table Helper: truncate_text() & display_patients_table() — Lines 935-958
+
+Line 935-939: def truncate_text(text, max_len):
+  If a name or address is longer than the column width, trims it and adds "..."
+  so table columns stay perfectly aligned in IDLE and terminal.
+
+Line 942: def display_patients_table(patient_list):
+  Accepts any list of Patient objects (all patients or search results).
+
+Line 944-946: if not patient_list: print("\nNo patient records found."); return
+  Handles empty list gracefully.
+
+Line 947-951: print("\n" + "=" * 96); print(f"{'ID':<6} ...")
+  Prints header border and fixed-width column headings using f-string alignment
+  ('<' left-aligns text, '>' right-aligns Age).
+
+Line 952-956: for p in patient_list: print(f"{p.patient_id:<6} ...")
+  Loops through each Patient and prints one neatly aligned row.
+
+Line 957-958: print("=" * 96); print(f"Total Patients Shown: {len(patient_list)}")
+  Prints bottom border and total row count.
+
+CLI Handler: patient_menu() choice == "2" — Lines 1046-1048
+Line 1047: ordered = [patients[pid] for pid in sorted(patients.keys())]
+  List comprehension (Unit 3) building a list sorted by Patient ID (P001, P002...).
+Line 1048: display_patients_table(ordered)
+  Displays the sorted table.
+
+
+================================================================================
+A.3 SEARCH PATIENTS USING ID OR NAME
+================================================================================
+Core Function: search_patients() — Lines 414-425
+
+Line 414: def search_patients(patients, query):
+  Searches the patients dictionary using a partial ID or name query.
+
+Line 416: q = query.strip().lower()
+  Removes extra spaces and converts query to lowercase for case-insensitive match.
+
+Line 417-418: if not q: return []
+  Returns empty list if user entered blank text.
+
+Line 419-424: matches = list(filter(lambda p: q in p.patient_id.lower() or q in p.name.lower(), patients.values()))
+  Unit 3 functional programming: uses filter() + lambda to keep every Patient
+  whose lowercase ID or lowercase name contains `q` as a substring.
+
+Line 425: return sorted(matches, key=lambda p: p.patient_id)
+  Returns matching Patient objects sorted by patient_id.
+
+CLI Handler: patient_menu() choice == "3" — Lines 1050-1053
+  Prompts for query, calls search_patients(patients, query), and passes the
+  result directly to display_patients_table(results).
+
+
+================================================================================
+A.4 UPDATE PATIENT INFORMATION
+================================================================================
+Core Function: update_patient() — Lines 428-448
+
+Line 428-430: def update_patient(patients, patient_id, name=None, age=None, gender=None, contact=None, address=None):
+  Optional parameters default to None, meaning "keep existing value".
+
+Line 432-434: pid = patient_id.strip().upper(); if pid not in patients: raise ValueError(...)
+  Verifies that the patient exists before updating.
+
+Line 435: patient = patients[pid]
+  Retrieves the existing Patient object.
+
+Line 437-441: new_name = validate_non_empty(...) if name is not None else patient.name (and same for age, gender, contact, address)
+  Validates every provided new field BEFORE mutating the object (atomic update:
+  if one field is invalid, none of the fields are partially overwritten).
+
+Line 443-448: patient.name = new_name ... return patient
+  Applies all validated values to the Patient object and returns it.
+
+CLI Handler: patient_menu() choice == "4" — Lines 1055-1074
+  Prompts for Patient ID, shows current values in brackets `[curr.name]`, uses
+  `input(...).strip() or None` so pressing Enter keeps the old value, calls
+  update_patient(...), and immediately calls save_patients(patients).
+
+
+================================================================================
+A.5 DELETE PATIENT RECORDS
+================================================================================
+Core Function: delete_patient() — Lines 451-469
+
+Line 451: def delete_patient(patients, appointments, patient_id):
+  Takes both patients and appointments so it can check referential integrity.
+
+Line 453-455: pid = patient_id.strip().upper(); if pid not in patients: raise ValueError(...)
+  Verifies the patient exists.
+
+Line 457-461: active_appts = [appt.appointment_id for appt in appointments.values() if appt.patient_id == pid and appt.status == "Scheduled"]
+  List comprehension finding any active ("Scheduled") appointments belonging
+  to this patient.
+
+Line 462-467: if active_appts: ... raise ValueError(...)
+  Referential-integrity guardrail: refuses to delete a patient who still has
+  upcoming scheduled appointments, listing the blocking appointment IDs.
+
+Line 469: return patients.pop(pid)
+  Safely removes and returns the Patient object from the dictionary.
+
+CLI Handler: patient_menu() choice == "5" — Lines 1076-1083
+  Prompts for Patient ID, calls delete_patient(...), auto-saves patients.csv,
+  and displays either [Success] or the [Error] message if blocked.
+
+
+================================================================================
+A.6 DISPLAY PATIENT MEDICAL HISTORY
+================================================================================
+Core Function: get_patient_medical_history() — Lines 472-498
+
+Line 472: def get_patient_medical_history(patients, appointments, bills, patient_id):
+  Gathers a patient's full profile, chronological appointments, bills, and totals.
+
+Line 474-476: pid = patient_id.strip().upper(); if pid not in patients: raise ValueError(...)
+  Ensures the requested patient exists.
+
+Line 478: patient_appts = [a for a in appointments.values() if a.patient_id == pid]
+  List comprehension collecting all appointments for this patient.
+
+Line 479: patient_appts.sort(key=lambda a: parse_datetime_key(a.date, a.time))
+  Sorts appointments chronologically using datetime.strptime on "DD-MM-YYYY HH:MM".
+
+Line 481: patient_bills = [b for b in bills.values() if b.patient_id == pid]
+  List comprehension collecting all bills linked to this patient.
+
+Line 482: patient_bills.sort(key=lambda b: (parse_date_key(b.date), b.bill_id))
+  Sorts bills chronologically by date, breaking ties by bill_id.
+
+Line 484-490: total_billed = ...; total_paid = ...; total_pending = ...
+  Uses generator expressions with sum() and round(..., 2) to compute total
+  billed, total paid, and total pending balances for this patient.
+
+Line 492-498: return { "patient": ..., "appointments": ..., "bills": ..., ... }
+  Returns all history details in one clean dictionary.
+
+CLI Handler: patient_menu() choice == "6" — Lines 1085-1122
+  Calls get_patient_medical_history(...), prints the patient header, loops over
+  chronological appointments (with diagnosis/treatment notes), loops over billing
+  records, and prints the Total Billed / Paid / Pending footer.

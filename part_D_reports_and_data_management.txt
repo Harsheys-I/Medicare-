@@ -1,0 +1,175 @@
+================================================================================
+PART D: REPORTS AND DATA MANAGEMENT — LINE-BY-LINE CODE EXPLANATION
+File Reference: medicare_plus.py
+================================================================================
+
+This guide explains the file paths, CSV/JSON persistence layer, startup/exit
+lifecycle, and hospital report engine that implement Domain D:
+  D.1 Save patient details in CSV (patients.csv)
+  D.2 Store appointment records in JSON (appointments.json)
+  D.3 Store billing information in CSV (billing.csv)
+  D.4 Load saved records when the application starts (and auto-save)
+  D.5 Generate hospital activity and revenue reports (screen + .txt export)
+
+
+--------------------------------------------------------------------------------
+FILE PATHS & SCHEMA CONSTANTS (Lines 18-35)
+--------------------------------------------------------------------------------
+Line 18: BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+  Finds the exact folder where medicare_plus.py is located. This guarantees the
+  program finds its CSV/JSON files whether launched from Python IDLE or terminal.
+
+Line 19-22: PATIENTS_FILE, APPOINTMENTS_FILE, BILLING_FILE, REPORT_FILE
+  Uses `os.path.join(BASE_DIR, ...)` to build OS-independent file paths for
+  patients.csv, appointments.json, billing.csv, and hospital_report.txt.
+
+Line 24-35: PATIENT_FIELDS & BILLING_FIELDS
+  Lists defining the exact column header order for csv.DictWriter.
+
+
+================================================================================
+D.1 SAVE PATIENT DETAILS IN CSV (patients.csv)
+================================================================================
+Core Function: save_patients() — Lines 313-319
+
+Line 313: def save_patients(patients, filepath=PATIENTS_FILE):
+  Defaults to patients.csv; optional `filepath` parameter also lets automated
+  tests save into a temporary folder without touching demo data.
+
+Line 315: with open(filepath, "w", newline="", encoding="utf-8") as file:
+  Opens the CSV file for writing using a `with` context manager (auto-closes
+  the file). `newline=""` is mandatory with Python's csv module to prevent
+  extra blank lines between rows on Windows/IDLE.
+
+Line 316: writer = csv.DictWriter(file, fieldnames=PATIENT_FIELDS)
+  Creates a dictionary-based CSV writer using the 6 patient column names.
+
+Line 317: writer.writeheader()
+  Writes the header row (`patient_id,name,age,gender,contact,address`).
+
+Line 318-319: for pid in sorted(patients.keys()): writer.writerow(patients[pid].to_dict())
+  Iterates in sorted Patient ID order, converts each Patient object to a dict,
+  and writes one CSV row.
+
+
+================================================================================
+D.2 STORE APPOINTMENT RECORDS IN JSON (appointments.json)
+================================================================================
+Core Function: save_appointments() — Lines 347-351
+
+Line 347: def save_appointments(appointments, filepath=APPOINTMENTS_FILE):
+  Saves all appointments to appointments.json.
+
+Line 349: records = [appointments[aid].to_dict() for aid in sorted(appointments.keys())]
+  List comprehension converting every Appointment object (sorted by ID) into a
+  JSON-serializable dictionary.
+
+Line 350: with open(filepath, "w", encoding="utf-8") as file:
+  Opens appointments.json for writing with UTF-8 encoding.
+
+Line 351: json.dump(records, file, indent=2)
+  Writes the list of dictionaries as cleanly indented, human-readable JSON.
+
+
+================================================================================
+D.3 STORE BILLING INFORMATION IN CSV (billing.csv)
+================================================================================
+Core Function: save_bills() — Lines 382-388
+
+Line 382: def save_bills(bills, filepath=BILLING_FILE):
+  Saves all billing records to billing.csv.
+
+Line 384: with open(filepath, "w", newline="", encoding="utf-8") as file:
+  Opens billing.csv safely with `newline=""`.
+
+Line 385: writer = csv.DictWriter(file, fieldnames=BILLING_FIELDS)
+  Configures the writer with all 9 billing columns (bill_id through payment_status).
+
+Line 386: writer.writeheader()
+  Writes the CSV header row.
+
+Line 387-388: for bid in sorted(bills.keys()): writer.writerow(bills[bid].to_dict())
+  Writes each Bill object's dictionary (with 2-decimal formatted amounts) as a row.
+
+
+================================================================================
+D.4 LOAD SAVED RECORDS WHEN THE APPLICATION STARTS (AND AUTO-SAVE)
+================================================================================
+1) load_patients() — Lines 288-310
+Line 290: patients = {}
+  Initializes empty dictionary keyed by patient_id.
+Line 291-294: try: with open(filepath, "r", newline="", encoding="utf-8") as file: reader = csv.DictReader(file)
+  Opens patients.csv and reads each row as a dictionary keyed by column header.
+Line 295-305: for row in reader: ... patient = Patient(..., age=int(row["age"]), ...); patients[patient.patient_id] = patient
+  Skips blank rows, casts `age` from string back to `int`, constructs a Patient
+  object, and stores it in `patients`.
+Line 306-309: except FileNotFoundError: pass / except (ValueError, KeyError) as err: print(...)
+  Unit 4 exception handling: if the file doesn't exist yet on first run, starts
+  cleanly with an empty dictionary instead of crashing.
+
+2) load_appointments() — Lines 322-344
+Line 324-328: appointments = {}; try: with open(...) as file: data = json.load(file)
+  Parses the JSON array from appointments.json into a Python list of dicts.
+Line 329-339: for item in data: appt = Appointment(...); appointments[appt.appointment_id] = appt
+  Rebuilds each Appointment object (using `.get()` defaults for optional keys).
+Line 340-343: except FileNotFoundError: pass / except (json.JSONDecodeError, KeyError, TypeError) as err:
+  Gracefully handles missing or corrupted JSON files.
+
+3) load_bills() — Lines 354-379
+Line 356-374: Opens billing.csv via csv.DictReader, explicitly casts
+  consultation_fee, treatment_charges, medicine_charges, and total_amount using
+  `float()`, constructs each Bill object, and stores it in `bills[bill.bill_id]`.
+Line 375-378: Catches FileNotFoundError and ValueError/KeyError safely.
+
+4) Startup Auto-Load & Exit Save in main() — Lines 1429-1472
+Line 1431-1433: patients = load_patients(); appointments = load_appointments(); bills = load_bills()
+  Automatically loads all 3 data files as soon as the program starts.
+Line 1435-1441: Prints the MediCare+ banner and exact count of loaded records.
+Line 1443-1467: Runs the main `while True` menu loop routing to the 4 sub-menus.
+  Inside each sub-menu, every create/update/delete calls `save_patients()`,
+  `save_appointments()`, or `save_bills()` immediately (auto-save).
+Line 1461-1466: Option "5" ("Save & Exit") saves all 3 files one final time and
+  breaks out of the loop cleanly.
+Line 1471-1472: if __name__ == "__main__": main()
+  Ensures `main()` runs when executing medicare_plus.py directly, but does NOT
+  auto-launch the interactive menu when test_medicare_plus.py imports it.
+
+
+================================================================================
+D.5 GENERATE HOSPITAL ACTIVITY AND REVENUE REPORTS
+================================================================================
+Core Function: generate_hospital_report() — Lines 859-921
+
+Line 859: def generate_hospital_report(patients, appointments, bills):
+  Builds one comprehensive multi-section text report string.
+
+Line 861-864: total_appts = len(appointments); scheduled_cnt = ...; completed_cnt = ...; cancelled_cnt = ...
+  Counts total appointments and breaks them down by status using generator sums.
+
+Line 866-870: Calls the 5 analytics helpers (`get_top_3_doctors`,
+  `get_most_common_category`, `get_revenue_summary`, `get_average_billing`,
+  `get_doctor_performance`) so report logic reuses tested functions (no duplication).
+
+Line 872-887: Builds the header section in a list `lines = []`, including a live
+  timestamp (`datetime.now().strftime('%d-%m-%Y %H:%M')`), total patients,
+  appointment status breakdown, and most common category.
+
+Line 889-897: Appends the REVENUE & BILLING SUMMARY section (total bills,
+  paid/pending counts, total/paid/pending revenue, average per bill & patient).
+
+Line 899-906: Appends the TOP 3 DOCTORS BY APPOINTMENTS ranked list.
+
+Line 908-920: Appends the DOCTOR-WISE PERFORMANCE SUMMARY table with fixed-width
+  column formatting (`<22`, `>6`, `>15,.2f`).
+
+Line 921: return "\n".join(lines)
+  Joins all report lines with newlines into one clean string.
+
+Export Helper: export_report_to_file() — Lines 924-928
+Line 924-928: Opens `hospital_report.txt` (default REPORT_FILE) in write mode,
+  writes `report_text + "\n"`, and returns the saved file path.
+
+CLI Handler: analytics_menu() choice == "7" — Lines 1416-1422
+Line 1417-1418: Calls `generate_hospital_report(...)` and prints it on screen.
+Line 1419-1422: Asks `Export this report to hospital_report.txt? (y/n): `; if
+  `"y"`, calls `export_report_to_file(report)` and prints the saved path.
